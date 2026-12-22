@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: ana-learning
+    runtime: docker
+    plan: free
+    region: frankfurt   # à adapter à la région de votre base Aiven
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_NAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
