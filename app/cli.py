@@ -27,6 +27,18 @@ def create_admin() -> None:
     print("Super-administrateur créé.")
 
 
+def ensure_admin() -> None:
+    """Crée l'administrateur au démarrage s'il n'existe pas encore."""
+    values = [os.environ.get(k) for k in ("ADMIN_EMAIL", "ADMIN_NAME", "ADMIN_PASSWORD")]
+    if not all(values):
+        return
+    email = values[0].strip().lower()
+    with SessionLocal() as db:
+        if db.scalar(select(User).where(User.email == email)):
+            return
+    create_admin()
+
+
 def seed_demo() -> None:
     examples = Path(__file__).resolve().parent.parent / "examples"
     with SessionLocal() as db:
@@ -56,7 +68,7 @@ def seed_demo() -> None:
 
 
 if __name__ == "__main__":
-    commands = {"create-admin": create_admin, "seed-demo": seed_demo}
+    commands = {"create-admin": create_admin, "seed-demo": seed_demo, "ensure-admin": ensure_admin}
     if len(sys.argv) != 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     commands[sys.argv[1]]()
