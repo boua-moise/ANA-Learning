@@ -1,0 +1,109 @@
+{
+  "ecue_code": "INF101",
+  "lesson_code": "INF101-COURS-02",
+  "title": "Variables et types",
+  "questions": [
+    {
+      "type": "single_choice",
+      "statement": "Quel type convient pour stocker l'âge d'une personne ?",
+      "options": [
+        {
+          "id": "A",
+          "text": "Booléen"
+        },
+        {
+          "id": "B",
+          "text": "Entier"
+        },
+        {
+          "id": "C",
+          "text": "Chaîne de caractères"
+        },
+        {
+          "id": "D",
+          "text": "Caractère"
+        }
+      ],
+      "correct_answers": [
+        "B"
+      ],
+      "explanation": "Un âge en années est un nombre entier.",
+      "points": 1
+    },
+    {
+      "type": "true_false",
+      "statement": "La valeur d'une constante peut être modifiée pendant l'exécution.",
+      "correct_answers": [
+        false
+      ],
+      "explanation": "Une constante conserve sa valeur.",
+      "points": 1
+    },
+    {
+      "type": "short_answer",
+      "statement": "Quel type ne peut prendre que les valeurs vrai ou faux ?",
+      "correct_answers": [
+        "booléen",
+        "boolean",
+        "bool"
+      ],
+      "explanation": "C'est le type booléen.",
+      "points": 1
+    },
+    {
+      "type": "multiple_choice",
+      "statement": "Lesquels sont des types numériques ?",
+      "options": [
+        {
+          "id": "A",
+          "text": "Entier"
+        },
+        {
+          "id": "B",
+          "text": "Réel"
+        },
+        {
+          "id": "C",
+          "text": "Booléen"
+        },
+        {
+          "id": "D",
+          "text": "Chaîne"
+        }
+      ],
+      "correct_answers": [
+        "A",
+        "B"
+      ],
+      "explanation": "Entier et réel représentent des nombres.",
+      "points": 1
+    },
+    {
+      "type": "single_choice",
+      "statement": "Après x ← 3 puis x ← x + 2, que vaut x ?",
+      "options": [
+        {
+          "id": "A",
+          "text": "2"
+        },
+        {
+          "id": "B",
+          "text": "3"
+        },
+        {
+          "id": "C",
+          "text": "5"
+        },
+        {
+          "id": "D",
+          "text": "32"
+        }
+      ],
+      "correct_answers": [
+        "C"
+      ],
+      "explanation": "On ajoute 2 à l'ancienne valeur de x.",
+      "points": 1
+    }
+  ]
+}

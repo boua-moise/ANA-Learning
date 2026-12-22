@@ -1,0 +1,90 @@
+{
+  "ecue_code": "INF101",
+  "lesson_code": "INF101-COURS-01",
+  "title": "Introduction à l'algorithmique",
+  "questions": [
+    {
+      "type": "single_choice",
+      "statement": "Qu'est-ce qu'un algorithme ?",
+      "options": [
+        {
+          "id": "A",
+          "text": "Un langage de programmation"
+        },
+        {
+          "id": "B",
+          "text": "Une suite finie et ordonnée d'instructions"
+        },
+        {
+          "id": "C",
+          "text": "Un système d'exploitation"
+        },
+        {
+          "id": "D",
+          "text": "Un ordinateur"
+        }
+      ],
+      "correct_answers": [
+        "B"
+      ],
+      "explanation": "Un algorithme est une suite finie et ordonnée d'instructions permettant de résoudre un problème.",
+      "points": 1
+    },
+    {
+      "type": "true_false",
+      "statement": "Un algorithme doit se terminer après un nombre fini d'étapes.",
+      "correct_answers": [
+        true
+      ],
+      "explanation": "C'est la propriété de finitude.",
+      "points": 1
+    },
+    {
+      "type": "multiple_choice",
+      "statement": "Quelles sont des qualités attendues d'un algorithme ?",
+      "options": [
+        {
+          "id": "A",
+          "text": "La finitude"
+        },
+        {
+          "id": "B",
+          "text": "L'ambiguïté"
+        },
+        {
+          "id": "C",
+          "text": "La précision"
+        },
+        {
+          "id": "D",
+          "text": "L'absence de résultat"
+        }
+      ],
+      "correct_answers": [
+        "A",
+        "C"
+      ],
+      "explanation": "Chaque étape doit être précise et le traitement doit se terminer.",
+      "points": 1
+    },
+    {
+      "type": "short_answer",
+      "statement": "Comment appelle-t-on la traduction d'un algorithme dans un langage compris par la machine ?",
+      "correct_answers": [
+        "programme",
+        "un programme"
+      ],
+      "explanation": "Un programme est l'implémentation d'un algorithme.",
+      "points": 1
+    },
+    {
+      "type": "true_false",
+      "statement": "Un algorithme dépend d'un langage de programmation particulier.",
+      "correct_answers": [
+        false
+      ],
+      "explanation": "Il se décrit indépendamment de tout langage.",
+      "points": 1
+    }
+  ]
+}
