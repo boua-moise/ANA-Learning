@@ -3,7 +3,7 @@ services:
     name: ana-learning
     runtime: docker
     plan: free
-    region: frankfurt   # à adapter à la région de votre base Aiven
+    region: ams   # à adapter à la région de votre base Aiven
     healthCheckPath: /api/v1/health
     envVars:
       - key: DATABASE_URL
