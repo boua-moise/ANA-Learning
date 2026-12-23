@@ -1,10 +1,13 @@
-import { api, date, download, formDialog, h, showError, startApp, table } from "./core.js";
+import { api, date, download, formDialog, h, period, showError, startApp, table } from "./core.js";
 import { resultView } from "./results.js";
 
 const TYPES = [["single_choice", "QCM à réponse unique"], ["multiple_choice", "QCM à réponses multiples"],
   ["true_false", "Vrai ou faux"], ["short_answer", "Réponse courte"]];
 const badge = (on, yes = "Actif", no = "Inactif") => h("span", { class: `badge ${on ? "ok" : "ko"}` }, on ? yes : no);
 let refresh = () => {};
+let me;
+const principal = () => me.role === "super_admin";
+const ROLES = { admin: "Admin", school_admin: "Super admin" };
 let page;
 
 const button = (label, onclick, kind = "secondary") => h("button", {
@@ -50,8 +53,8 @@ async function establishments(view) {
   const clean = ({ code, name, is_active }) => ({ code, name, is_active });
   const rows = await api("/admin/establishments");
   view.append(
-    heading("Établissements", button("Ajouter", () => edit("Nouvel établissement", "/admin/establishments", null, fields, {}, clean), "")),
-    table(["Code", "Nom", "État", "Actions"], rows.map((r) => [r.code, r.name, badge(r.is_active), actions(
+    heading("Établissements", principal() && button("Ajouter", () => edit("Nouvel établissement", "/admin/establishments", null, fields, {}, clean), "")),
+    table(["Code", "Nom", "État", "Actions"], rows.map((r) => [r.code, r.name, badge(r.is_active), principal() && actions(
       button("Modifier", () => edit("Modifier l'établissement", "/admin/establishments", r, fields, {}, clean)),
       button("Supprimer", () => remove(`/admin/establishments/${r.id}`, r.name), "danger"))])));
 }
@@ -86,6 +89,9 @@ const lessonFields = [
   { name: "title", label: "Titre", required: true },
   { name: "position", label: "Ordre", type: "number", value: 1, min: 1, required: true },
   { name: "max_attempts", label: "Tentatives autorisées (vide = illimité)", type: "number", min: 1 },
+  { name: "duration_minutes", label: "Chrono général en minutes (vide = aucun)", type: "number", min: 1, max: 600 },
+  { name: "opens_at", label: "Ouverture (vide = tout de suite)", type: "datetime-local" },
+  { name: "closes_at", label: "Fermeture (vide = jamais)", type: "datetime-local" },
   { name: "question_count", label: "Questions tirées par entraînement (vide = toutes)", type: "number", min: 1 },
   { name: "shuffle_questions", label: "Tirage aléatoire des questions", type: "checkbox", value: true },
   { name: "shuffle_options", label: "Mélanger les propositions", type: "checkbox", value: true },
@@ -106,8 +112,8 @@ async function lessons(view, ecueId) {
       edit("Nouvelle leçon", "/admin/lessons", null, fields, { ecue_id: Number(ecueId) });
     }, "")),
     h("div", { class: "filters" }, filter),
-    table(["ECUE", "Ordre", "Code", "Titre", "Questions actives", "État", "Actions"], rows.map((r) => [
-      `${r.ecue_code} (${r.establishment})`, r.position, r.code, r.title, `${r.active_questions}/${r.total_questions}`,
+    table(["ECUE", "Ordre", "Code", "Titre", "Questions actives", "Période", "État", "Actions"], rows.map((r) => [
+      `${r.ecue_code} (${r.establishment})`, r.position, r.code, r.title, `${r.active_questions}/${r.total_questions}`, period(r) || "Toujours",
       badge(r.is_active, "Active", "Inactive"), actions(
         h("a", { class: "button", href: `#/questions/${r.id}` }, "Questions"),
         h("a", { class: "button secondary", href: `#/import/${r.id}` }, "Importer"),
@@ -128,6 +134,7 @@ function questionForm(lessonId, q) {
       label: "Réponses (QCM : une proposition par ligne, * devant les bonnes ; vrai/faux : vrai ou faux ; réponse courte : une réponse acceptée par ligne)" },
     { name: "explanation", label: "Explication", type: "textarea", value: q?.explanation },
     { name: "points", label: "Points", type: "number", step: "0.01", value: q?.points ?? 1, required: true },
+    { name: "time_limit_seconds", label: "Chrono en secondes (vide = aucun)", type: "number", min: 5, max: 3600, value: q?.time_limit_seconds ?? "" },
     { name: "is_active", label: "Active", type: "checkbox", value: q?.is_active ?? true },
   ], async ({ answers, ...v }) => {
     const rows = answers.split("\n").map((s) => s.trim()).filter(Boolean);
@@ -157,8 +164,8 @@ async function questions(view, lessonId) {
       }),
       h("a", { class: "button secondary", href: `#/import/${lessonId}` }, "Importer"),
       button("Ajouter", () => questionForm(lessonId), "")),
-    table(["Énoncé", "Type", "Points", "État", "Actions"], rows.map((q) => [
-      q.statement, Object.fromEntries(TYPES)[q.type], q.points, badge(q.is_active, "Active", "Inactive"), actions(
+    table(["Énoncé", "Type", "Points", "Chrono", "État", "Actions"], rows.map((q) => [
+      q.statement, Object.fromEntries(TYPES)[q.type], q.points, q.time_limit_seconds ? `${q.time_limit_seconds} s` : "—", badge(q.is_active, "Active", "Inactive"), actions(
         button("Modifier", () => questionForm(lessonId, q)),
         button("Supprimer", () => remove(`/admin/questions/${q.id}`, "cette question"), "danger"))])));
 }
@@ -190,8 +197,8 @@ async function imports(view, lessonId) {
       h("p", { class: ok ? "notice" : "error" },
         `${r.valid_count} valide(s), ${r.invalid.length} invalide(s), ${r.duplicates.length} doublon(s) ignoré(s).`),
       ...r.invalid.map((x) => h("p", { class: "error" }, `Question ${x.number} : ${x.errors.join(" ")}`)),
-      table(["Type", "Énoncé", "Réponse(s)", "Points"], r.preview.map((q) => [
-        Object.fromEntries(TYPES)[q.type], q.statement, q.correct_answers.join(", "), q.points])),
+      table(["Type", "Énoncé", "Réponse(s)", "Points", "Chrono"], r.preview.map((q) => [
+        Object.fromEntries(TYPES)[q.type], q.statement, q.correct_answers.join(", "), q.points, q.time_limit_seconds ? `${q.time_limit_seconds} s` : "—"])),
       ok ? actions(button("Confirmer l'importation", async () => {
         if (mode.value === "replace" && !confirm("Toutes les questions actuelles de la leçon seront remplacées. Continuer ?")) return;
         const done = await api("/admin/imports/confirm", { method: "POST", body: body() });
@@ -214,7 +221,9 @@ async function examForm(exam) {
       options: allEcues.map((e) => [e.id, `${e.code} – ${e.establishment}`]) },
     { name: "title", label: "Titre", required: true },
     { name: "description", label: "Description", type: "textarea" },
-    { name: "duration_minutes", label: "Durée en minutes (vide = sans chronomètre)", type: "number", min: 1 },
+    { name: "duration_minutes", label: "Chrono général en minutes (vide = aucun)", type: "number", min: 1, max: 600 },
+    { name: "opens_at", label: "Ouverture (vide = tout de suite)", type: "datetime-local" },
+    { name: "closes_at", label: "Fermeture (vide = jamais)", type: "datetime-local" },
     { name: "max_attempts", label: "Tentatives autorisées (vide = illimité)", type: "number", min: 1 },
     { name: "shuffle_questions", label: "Mélanger les questions", type: "checkbox", value: true },
     { name: "shuffle_options", label: "Mélanger les réponses", type: "checkbox", value: true },
@@ -245,9 +254,9 @@ async function examForm(exam) {
 async function exams(view) {
   const rows = await api("/admin/exams");
   view.append(heading("Examens", button("Ajouter", () => examForm(), "")),
-    table(["Titre", "ECUE", "Questions", "Durée", "État", "Actions"], rows.map((r) => [
+    table(["Titre", "ECUE", "Questions", "Période", "État", "Actions"], rows.map((r) => [
       r.title, `${r.ecue_code} (${r.establishment})`, r.question_count,
-      r.duration_minutes ? `${r.duration_minutes} min` : "Libre", badge(r.is_published, "Publié", "Brouillon"),
+      period(r) || "Toujours", badge(r.is_published, "Publié", "Brouillon"),
       actions(button("Modifier", () => examForm(r)),
         button("Supprimer", () => remove(`/admin/exams/${r.id}`, r.title), "danger"))])));
 }
@@ -271,6 +280,45 @@ async function students(view) {
   }
   view.append(heading("Étudiants"), h("div", { class: "filters" }, search), list);
   await load();
+}
+
+async function admins(view) {
+  const [rows, schools] = await Promise.all([api("/admin/admins"), api("/admin/establishments")]);
+  const form = (row) => {
+    const account = row ? [] : [
+      { name: "full_name", label: "Nom complet", required: true },
+      { name: "email", label: "Adresse e-mail", type: "email", required: true },
+      { name: "password", label: "Mot de passe (10 caractères min.)", type: "password", required: true },
+    ];
+    const role = principal() ? [{ name: "role", label: "Rôle", type: "select", value: row?.role ?? "admin",
+      options: [["admin", "Admin (gère ses établissements)"], ["school_admin", "Super admin (peut aussi créer des admins)"]] }] : [];
+    const boxes = schools.map((s) => ({ name: `school_${s.id}`, label: `Établissement : ${s.name}`, type: "checkbox",
+      value: row ? row.establishment_ids.includes(s.id) : schools.length === 1 }));
+    formDialog(row ? `Droits de ${row.full_name}` : "Nouvel administrateur", [...account, ...role, ...boxes], async (values) => {
+      const body = { role: values.role ?? "admin", establishment_ids: schools.filter((s) => values[`school_${s.id}`]).map((s) => s.id) };
+      if (!body.establishment_ids.length) throw new Error("Cochez au moins un établissement.");
+      for (const f of account) body[f.name] = values[f.name];
+      await api(row ? `/admin/admins/${row.id}` : "/admin/admins", { method: row ? "PATCH" : "POST", body });
+      await refresh();
+    });
+  };
+  view.append(
+    heading("Administrateurs", button("Ajouter", () => {
+      if (!schools.length) throw new Error("Aucun établissement disponible.");
+      form(null);
+    }, "")),
+    table(["Nom", "E-mail", "Rôle", "Établissements", "État", "Actions"], rows.map((r) => [
+      r.full_name, r.email, ROLES[r.role], r.establishments.join(", ") || "Aucun", badge(r.is_active), actions(
+        button("Modifier", () => form(r)),
+        button(r.is_active ? "Désactiver" : "Activer", async () => {
+          await api(`/admin/admins/${r.id}/toggle`, { method: "POST" });
+          await refresh();
+        }),
+        button("Réinitialiser l'accès", async () => {
+          if (!confirm(`Générer un nouveau mot de passe pour ${r.full_name} ?`)) return;
+          const result = await api(`/admin/admins/${r.id}/reset-password`, { method: "POST" });
+          prompt("Mot de passe temporaire (affiché une seule fois) :", result.temporary_password);
+        }))])));
 }
 
 async function results(view) {
@@ -313,9 +361,9 @@ async function history(view) {
 }
 
 const PAGES = { accueil: dashboard, etablissements: establishments, ecues, lecons: lessons, questions,
-  import: imports, examens: exams, etudiants: students, resultats: results, historique: history };
+  import: imports, administrateurs: admins, examens: exams, etudiants: students, resultats: results, historique: history };
 
-startApp("super_admin", [["#/accueil", "Tableau de bord"], ["#/etablissements", "Établissements"], ["#/ecues", "ECUE"],
+startApp("admin", (user) => [["#/accueil", "Tableau de bord"], ...((me = user).role !== "admin" ? [["#/administrateurs", "Administrateurs"]] : []), ["#/etablissements", "Établissements"], ["#/ecues", "ECUE"],
   ["#/lecons", "Leçons"], ["#/import", "Import JSON"], ["#/examens", "Examens"], ["#/etudiants", "Étudiants"],
   ["#/resultats", "Résultats"], ["#/historique", "Historique"]],
 async ([name, id], view, route) => {

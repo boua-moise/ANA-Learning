@@ -9,7 +9,7 @@
 | Tentatives | Configurables |
 | Résultats | Étudiant et administrateur |
 | Questions | QCM unique, QCM multiple, vrai/faux, réponse courte |
-| Modes | Entraînement par leçon ; examen multi-leçons avec chronomètre facultatif |
+| Modes | Entraînement par leçon ; examen multi-leçons ; chronomètre facultatif propre à chaque question |
 
 Hors périmètre : cours, vidéos, supports, classes virtuelles.
 

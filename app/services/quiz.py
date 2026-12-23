@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.models import Attempt, AttemptQuestion, Exam, Lesson, Question, User, utcnow
@@ -13,8 +13,8 @@ from app.services.questions import is_correct
 _random = random.SystemRandom()
 
 
-def active_questions(db: Session, lesson_id: int) -> list[Question]:
-    return list(db.scalars(
+async def active_questions(db: AsyncSession, lesson_id: int) -> list[Question]:
+    return list(await db.scalars(
         select(Question).where(Question.lesson_id == lesson_id, Question.is_active).order_by(Question.id)
     ))
 
@@ -30,6 +30,7 @@ def _snapshot(question: Question, shuffle_options: bool) -> dict:
         "correct_answers": question.correct_answers,
         "explanation": question.explanation,
         "points": float(question.points),
+        "time_limit_seconds": question.time_limit_seconds,
     }
 
 
@@ -40,74 +41,92 @@ def _draw(pool: list[Question], count: int | None, shuffle: bool) -> list[Questi
     return pool[:count]
 
 
-def attempts_used(db: Session, user_id: int, **target) -> int:
-    return db.scalar(select(func.count(Attempt.id)).filter_by(user_id=user_id, **target))
+async def attempts_used(db: AsyncSession, user_id: int, **target) -> int:
+    return await db.scalar(select(func.count(Attempt.id)).filter_by(user_id=user_id, **target))
 
 
-def _resume_or_check(db: Session, user: User, limit: int | None, **target) -> Attempt | None:
+async def _resume_or_check(db: AsyncSession, user: User, limit: int | None, **target) -> Attempt | None:
     # Verrou sur l'étudiant : deux démarrages simultanés ne contournent pas la limite.
-    db.execute(select(User.id).where(User.id == user.id).with_for_update())
-    current = db.scalar(select(Attempt).filter_by(user_id=user.id, status="in_progress", **target))
-    if current and not close_if_expired(db, current):
-        return current
+    await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    current = await db.scalar(select(Attempt).filter_by(user_id=user.id, status="in_progress", **target))
     if current:
-        db.commit()
-        db.execute(select(User.id).where(User.id == user.id).with_for_update())
-    if limit is not None and attempts_used(db, user.id, **target) >= limit:
+        if not close_if_expired(current):
+            return current
+        await db.commit()
+        await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    if limit is not None and await attempts_used(db, user.id, **target) >= limit:
         raise HTTPException(409, "Nombre de tentatives autorisées atteint.")
     return None
 
 
-def start_training(db: Session, user: User, lesson: Lesson) -> Attempt:
-    current = _resume_or_check(db, user, lesson.max_attempts, lesson_id=lesson.id)
+async def _save(db: AsyncSession, attempt: Attempt, picked: list[Question], shuffle_options: bool,
+                target: Lesson | Exam) -> Attempt:
+    attempt.items = [
+        AttemptQuestion(question_id=q.id, position=i, snapshot=_snapshot(q, shuffle_options))
+        for i, q in enumerate(picked, start=1)
+    ]
+    attempt.started_at = utcnow()
+    ends = [target.closes_at] if target.closes_at else []
+    if target.duration_minutes:
+        ends.append(attempt.started_at + timedelta(minutes=target.duration_minutes))
+    attempt.deadline_at = min(ends, default=None)  # la fermeture coupe aussi les tests en cours
+    db.add(attempt)
+    await db.commit()
+    # Recharge la tentative avec toutes ses relations.
+    return await db.get(Attempt, attempt.id, populate_existing=True)
+
+
+async def start_training(db: AsyncSession, user: User, lesson: Lesson) -> Attempt:
+    current = await _resume_or_check(db, user, lesson.max_attempts, lesson_id=lesson.id)
     if current:
         return current
-    pool = active_questions(db, lesson.id)
+    check_window(lesson)
+    pool = await active_questions(db, lesson.id)
     if not pool:
         raise HTTPException(409, "Cette leçon ne contient pas encore de question.")
     picked = _draw(pool, lesson.question_count, lesson.shuffle_questions)
     attempt = Attempt(user_id=user.id, mode="training", lesson_id=lesson.id,
                       show_correction=True, show_explanations=lesson.show_explanations)
-    attempt.items = [
-        AttemptQuestion(question_id=q.id, position=i, snapshot=_snapshot(q, lesson.shuffle_options))
-        for i, q in enumerate(picked, start=1)
-    ]
-    db.add(attempt)
-    db.commit()
-    return attempt
+    return await _save(db, attempt, picked, lesson.shuffle_options, lesson)
 
 
-def start_exam(db: Session, user: User, exam: Exam) -> Attempt:
-    current = _resume_or_check(db, user, exam.max_attempts, exam_id=exam.id)
+async def start_exam(db: AsyncSession, user: User, exam: Exam) -> Attempt:
+    current = await _resume_or_check(db, user, exam.max_attempts, exam_id=exam.id)
     if current:
         return current
+    check_window(exam)
     picked: list[Question] = []
     for part in sorted(exam.parts, key=lambda p: (p.lesson.position, p.lesson_id)):
-        pool = active_questions(db, part.lesson_id)
+        pool = await active_questions(db, part.lesson_id)
         if len(pool) < part.question_count:
             raise HTTPException(409, "Cet examen est momentanément indisponible (questions insuffisantes).")
         picked += _draw(pool, part.question_count, exam.shuffle_questions)
     if exam.shuffle_questions:
         _random.shuffle(picked)
-    now = utcnow()
-    attempt = Attempt(
-        user_id=user.id, mode="exam", exam_id=exam.id, started_at=now,
-        deadline_at=now + timedelta(minutes=exam.duration_minutes) if exam.duration_minutes else None,
-        show_correction=exam.show_correction, show_explanations=exam.show_correction,
-    )
-    attempt.items = [
-        AttemptQuestion(question_id=q.id, position=i, snapshot=_snapshot(q, exam.shuffle_options))
-        for i, q in enumerate(picked, start=1)
-    ]
-    db.add(attempt)
-    db.commit()
-    return attempt
+    attempt = Attempt(user_id=user.id, mode="exam", exam_id=exam.id,
+                      show_correction=exam.show_correction, show_explanations=exam.show_correction)
+    return await _save(db, attempt, picked, exam.shuffle_options, exam)
 
 
-def is_late(attempt: Attempt) -> bool:
-    if attempt.deadline_at is None:
+def time_limit(item: AttemptQuestion) -> int | None:
+    return item.snapshot.get("time_limit_seconds")
+
+
+def remaining_seconds(item: AttemptQuestion) -> int | None:
+    if not time_limit(item) or not item.opened_at:
+        return None
+    end = item.opened_at + timedelta(seconds=time_limit(item))
+    return max(0, round((end - utcnow()).total_seconds()))
+
+
+def accepts_answer(item: AttemptQuestion) -> bool:
+    """Une question chronométrée n'accepte de réponse qu'entre son ouverture et son échéance."""
+    if not time_limit(item):
+        return True
+    if not item.opened_at:
         return False
-    return utcnow() > attempt.deadline_at + timedelta(seconds=get_settings().exam_grace_seconds)
+    delay = time_limit(item) + get_settings().answer_grace_seconds
+    return utcnow() <= item.opened_at + timedelta(seconds=delay)
 
 
 def save_answers(attempt: Attempt, answers) -> None:
@@ -118,7 +137,44 @@ def save_answers(attempt: Attempt, answers) -> None:
             raise HTTPException(422, "Question étrangère à cette tentative.")
         if any(isinstance(a, str) and (len(a) > 300 or "\x00" in a) for a in entry.answer):
             raise HTTPException(422, "Réponse trop longue ou invalide.")
-        item.answer = entry.answer or None
+        if accepts_answer(item):  # hors délai : la réponse déjà enregistrée est conservée
+            item.answer = entry.answer or None
+
+
+def window_state(target: Lesson | Exam) -> str:
+    now = utcnow()
+    if target.opens_at and now < target.opens_at:
+        return "upcoming"
+    if target.closes_at and now >= target.closes_at:
+        return "closed"
+    return "open"
+
+
+def check_window(target: Lesson | Exam) -> None:
+    state = window_state(target)
+    if state != "open":
+        raise HTTPException(409, "Ce test n'est pas encore ouvert." if state == "upcoming" else "Ce test est fermé.")
+
+
+def is_late(attempt: Attempt) -> bool:
+    if attempt.deadline_at is None:
+        return False
+    return utcnow() > attempt.deadline_at + timedelta(seconds=get_settings().answer_grace_seconds)
+
+
+def close_if_expired(attempt: Attempt) -> bool:
+    """Temps général dépassé : on corrige avec les seules réponses enregistrées à temps."""
+    if attempt.status == "in_progress" and is_late(attempt):
+        grade(attempt, expired=True)
+        return True
+    return False
+
+
+async def close_all_expired(db: AsyncSession) -> None:
+    query = (select(Attempt).where(Attempt.status == "in_progress", Attempt.deadline_at < utcnow())
+             .with_for_update(skip_locked=True))
+    if any([close_if_expired(a) for a in await db.scalars(query)]):
+        await db.commit()
 
 
 def grade(attempt: Attempt, expired: bool = False) -> None:
@@ -132,21 +188,6 @@ def grade(attempt: Attempt, expired: bool = False) -> None:
     attempt.score, attempt.max_score = score, total
     attempt.status = "expired" if expired else "submitted"
     attempt.submitted_at = attempt.deadline_at if expired else utcnow()
-
-
-def close_if_expired(db: Session, attempt: Attempt) -> bool:
-    """Corrige, avec les seules réponses enregistrées à temps, une tentative dont le délai est dépassé."""
-    if attempt.status == "in_progress" and is_late(attempt):
-        grade(attempt, expired=True)
-        return True
-    return False
-
-
-def close_all_expired(db: Session) -> None:
-    query = (select(Attempt).where(Attempt.status == "in_progress", Attempt.deadline_at < utcnow())
-             .with_for_update(skip_locked=True))
-    if any([close_if_expired(db, a) for a in db.scalars(query)]):
-        db.commit()
 
 
 def summary(attempt: Attempt) -> dict:
@@ -168,15 +209,24 @@ def summary(attempt: Attempt) -> dict:
     }
 
 
+def item_view(item: AttemptQuestion, done: bool) -> dict:
+    s = item.snapshot
+    view = {"id": item.id, "position": item.position, "type": s["type"], "points": s["points"],
+            "time_limit_seconds": time_limit(item), "remaining_seconds": None if done else remaining_seconds(item),
+            "locked": bool(not done and time_limit(item) and not item.opened_at)}
+    if view["locked"]:
+        return view  # l'énoncé reste caché tant que le chrono n'est pas lancé
+    return view | {"statement": s["statement"], "options": s["options"], "answer": item.answer}
+
+
 def detail(attempt: Attempt, as_admin: bool = False) -> dict:
     """Vue d'une tentative. Les réponses attendues ne sortent jamais avant la soumission."""
     done = attempt.status != "in_progress"
     reveal = done and (attempt.show_correction or as_admin)
     result = summary(attempt)
     result["show_correction"] = reveal
-    result["deadline_at"] = attempt.deadline_at
     result["remaining_seconds"] = (
-        max(0, int((attempt.deadline_at - utcnow()).total_seconds()))
+        max(0, round((attempt.deadline_at - utcnow()).total_seconds()))
         if attempt.deadline_at and not done else None
     )
     result["total_questions"] = len(attempt.items)
@@ -185,10 +235,9 @@ def detail(attempt: Attempt, as_admin: bool = False) -> dict:
     if done and not reveal:
         return result
     for item in attempt.items:
-        s = item.snapshot
-        view = {"id": item.id, "position": item.position, "type": s["type"], "statement": s["statement"],
-                "options": s["options"], "points": s["points"], "answer": item.answer}
+        view = item_view(item, done)
         if reveal:
+            s = item.snapshot
             view["is_correct"] = item.is_correct
             view["correct_answers"] = s["correct_answers"]
             view["explanation"] = s["explanation"] if (attempt.show_explanations or as_admin) else ""

@@ -5,7 +5,7 @@ import unicodedata
 from decimal import Decimal
 
 TYPES = ("single_choice", "multiple_choice", "true_false", "short_answer")
-ALLOWED_KEYS = {"type", "statement", "options", "correct_answers", "explanation", "points", "is_active"}
+ALLOWED_KEYS = {"type", "statement", "options", "correct_answers", "explanation", "points", "is_active", "time_limit_seconds"}
 
 
 def normalize(text: str) -> str:
@@ -42,6 +42,9 @@ def validate_question(raw) -> tuple[dict | None, list[str]]:
     if isinstance(points, bool) or not isinstance(points, (int, float)) or not math.isfinite(points) \
             or not 0.01 <= points <= 100:
         errors.append("points doit être un nombre entre 0,01 et 100.")
+    limit = raw.get("time_limit_seconds")
+    if limit is not None and (type(limit) is not int or not 5 <= limit <= 3600):
+        errors.append("time_limit_seconds doit être un entier entre 5 et 3600, ou absent.")
     if not isinstance(raw.get("is_active", True), bool):
         errors.append("is_active doit valoir true ou false.")
 
@@ -93,6 +96,7 @@ def validate_question(raw) -> tuple[dict | None, list[str]]:
         "correct_answers": correct,
         "explanation": explanation.strip(),
         "points": Decimal(str(points)).quantize(Decimal("0.01")),
+        "time_limit_seconds": limit,
         "is_active": raw.get("is_active", True),
         "fingerprint": fingerprint(kind, statement),
     }, []

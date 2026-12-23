@@ -29,6 +29,7 @@ Fichier UTF-8, 2 Mo et 1 000 questions au maximum. `ecue_code` et `lesson_code` 
 | explanation | non | affichée à la correction |
 | points | non | 1 par défaut, de 0,01 à 100 |
 | is_active | non | `true` par défaut |
+| time_limit_seconds | non | chrono de la question, entier de 5 à 3600 ; absent = sans chrono |
 
 - Une seule question invalide bloque tout le fichier : rien n'est enregistré.
 - **Doublon** : même type et même énoncé (casse et accents ignorés). Il est ignoré et signalé.

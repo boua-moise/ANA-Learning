@@ -64,6 +64,16 @@ async function request(path, { method = "GET", body, raw = false } = {}) {
 
 export const date = (value) => (value ? new Date(value).toLocaleString("fr-FR") : "—");
 
+// Date du serveur → valeur d'un champ datetime-local (heure de l'appareil).
+const localInput = (value) => {
+  if (!value) return "";
+  const d = new Date(value);
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+export const period = (x) => [x.opens_at && `Ouvre le ${date(x.opens_at)}`, x.closes_at && `Ferme le ${date(x.closes_at)}`]
+  .filter(Boolean).join(" · ");
+
 export function table(headers, rows) {
   if (!rows.length) return h("p", { class: "card muted" }, "Aucun élément pour le moment.");
   return h("div", { class: "table-wrap" }, h("table", {},
@@ -94,8 +104,10 @@ export function formDialog(title, fields, onSubmit, submitLabel = "Enregistrer")
       input = h("textarea", { value: f.value ?? "" });
     } else if (f.type === "checkbox") {
       input = h("input", { type: "checkbox", checked: f.value ?? false });
+    } else if (f.type === "datetime-local") {
+      input = h("input", { type: f.type, value: localInput(f.value) });
     } else {
-      input = h("input", { type: f.type || "text", value: f.value ?? "", step: f.step, min: f.min });
+      input = h("input", { type: f.type || "text", value: f.value ?? "", step: f.step, min: f.min, max: f.max });
     }
     if (f.required) input.required = true;
     if (f.disabled) input.disabled = true;
@@ -117,6 +129,7 @@ export function formDialog(title, fields, onSubmit, submitLabel = "Enregistrer")
       const input = inputs[f.name];
       if (f.type === "checkbox") values[f.name] = input.checked;
       else if (f.type === "number") values[f.name] = input.value === "" ? null : Number(input.value);
+      else if (f.type === "datetime-local") values[f.name] = input.value ? new Date(input.value).toISOString() : null;
       else values[f.name] = input.value;
     }
     try {
@@ -145,14 +158,17 @@ export function passwordDialog() {
 export async function startApp(role, links, render) {
   if (!session.token) return logout();
   const user = await api("/auth/me");
-  if (user.role !== role) return void (location.href = user.role === "student" ? "/student/" : "/admin/");
+  const isStudent = user.role === "student";
+  if (isStudent !== (role === "student")) return void (location.href = isStudent ? "/student/" : "/admin/");
+  if (typeof links === "function") links = links(user);
   const main = h("main");
   const nav = links.map(([hash, label]) => h("a", { href: hash }, label));
   document.getElementById("app").replaceChildren(h("div", { class: "layout" },
     h("nav", { class: "sidebar" },
       h("p", { class: "brand" }, h("img", { src: "/img/logo-icon.png", alt: "" }), "ANA ", h("span", {}, "Learning")), nav,
       h("div", { class: "spacer" }),
-      h("p", { class: "who" }, user.full_name, h("br"), user.establishment || "Super-administrateur"),
+      h("p", { class: "who" }, user.full_name, h("br"), user.establishment || [{ super_admin: "Administrateur principal", school_admin: "Super admin", admin: "Administrateur" }[user.role],
+        user.managed.length ? ` · ${user.managed.join(", ")}` : ""]),
       h("button", { onclick: passwordDialog }, "Mot de passe"),
       h("button", { onclick: logout }, "Déconnexion")),
     main));

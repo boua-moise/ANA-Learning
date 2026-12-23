@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 
 class Input(BaseModel):
@@ -29,6 +29,22 @@ class PasswordChange(Input):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+class AdminScope(Input):
+    role: Literal["admin", "school_admin"] = "admin"
+    establishment_ids: list[int] = Field(min_length=1, max_length=200)
+
+
+class AdminIn(AdminScope):
+    full_name: str = Field(min_length=2, max_length=150)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def lower(cls, v: str) -> str:
+        return v.lower()
+
+
 class EstablishmentIn(Input):
     code: str = Field(min_length=1, max_length=30)
     name: str = Field(min_length=2, max_length=200)
@@ -45,12 +61,24 @@ class EcueIn(Input):
     is_active: bool = True
 
 
-class LessonIn(Input):
+class Window(Input):
+    opens_at: AwareDatetime | None = None
+    closes_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.opens_at and self.closes_at and self.closes_at <= self.opens_at:
+            raise ValueError("La fermeture doit être postérieure à l'ouverture.")
+        return self
+
+
+class LessonIn(Window):
     ecue_id: int
     code: str = Field(min_length=1, max_length=60)
     title: str = Field(min_length=1, max_length=200)
     position: int = Field(default=1, ge=1, le=1000)
     is_active: bool = True
+    duration_minutes: int | None = Field(default=None, ge=1, le=600)
     max_attempts: int | None = Field(default=None, ge=1, le=1000)
     question_count: int | None = Field(default=None, ge=1, le=500)
     shuffle_questions: bool = True
@@ -63,7 +91,7 @@ class ExamPartIn(Input):
     question_count: int = Field(ge=1, le=500)
 
 
-class ExamIn(Input):
+class ExamIn(Window):
     ecue_id: int
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=2000)
@@ -83,6 +111,7 @@ class QuestionIn(Input):
     correct_answers: list
     explanation: str = ""
     points: float = 1
+    time_limit_seconds: int | None = None
     is_active: bool = True
 
 

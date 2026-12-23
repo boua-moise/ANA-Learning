@@ -1,7 +1,7 @@
 import json
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.models import Lesson, Question
@@ -12,7 +12,7 @@ class ImportRejected(ValueError):
     pass
 
 
-def analyse(db: Session, lesson: Lesson, payload: bytes, mode: str) -> dict:
+async def analyse(db: AsyncSession, lesson: Lesson, payload: bytes, mode: str) -> dict:
     """Analyse un fichier sans rien écrire. mode : append (ajouter) ou replace (remplacer)."""
     settings = get_settings()
     if len(payload) > settings.max_import_bytes:
@@ -35,7 +35,7 @@ def analyse(db: Session, lesson: Lesson, payload: bytes, mode: str) -> dict:
 
     seen: set[str] = set()
     if mode == "append":
-        seen = set(db.scalars(select(Question.fingerprint).where(Question.lesson_id == lesson.id)))
+        seen = set(await db.scalars(select(Question.fingerprint).where(Question.lesson_id == lesson.id)))
     valid, invalid, duplicates = [], [], []
     for number, raw in enumerate(data["questions"], start=1):
         question, errors = validate_question(raw)

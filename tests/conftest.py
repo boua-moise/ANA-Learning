@@ -1,7 +1,8 @@
+import asyncio
 import os
 
 os.environ["DATABASE_URL"] = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+psycopg://ana:ana@localhost:5432/ana_test")
+    "TEST_DATABASE_URL", "postgresql+asyncpg://ana:ana@localhost:5432/ana_test")
 os.environ["SECRET_KEY"] = "cle-de-test-uniquement-ne-pas-utiliser-en-production"
 
 import pytest
@@ -13,19 +14,27 @@ from app.main import app
 from app.models import User
 
 
+async def reset():
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.drop_all)
+        await connection.run_sync(Base.metadata.create_all)
+    await engine.dispose()
+
+
 @pytest.fixture(autouse=True)
 def fresh_database():
     # Les tests effacent tout : refuser toute base dont le nom ne finit pas par _test.
     assert engine.url.database.endswith("_test"), "Base de test attendue (…_test)"
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    asyncio.run(reset())
     throttle.failures.clear()
     yield
 
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    with TestClient(app) as test_client:  # une seule boucle asynchrone par test
+        yield test_client
+        test_client.portal.call(engine.dispose)
 
 
 def bearer(response):
@@ -34,10 +43,13 @@ def bearer(response):
 
 @pytest.fixture
 def admin(client):
-    with SessionLocal() as db:
-        db.add(User(full_name="Admin", email="admin@ana.ci", role="super_admin",
-                    password_hash=hash_password("motdepasse-admin")))
-        db.commit()
+    async def add():
+        async with SessionLocal() as db:
+            db.add(User(full_name="Admin", email="admin@ana.ci", role="super_admin",
+                        password_hash=hash_password("motdepasse-admin")))
+            await db.commit()
+
+    client.portal.call(add)
     return bearer(client.post("/api/v1/auth/login",
                               json={"email": "admin@ana.ci", "password": "motdepasse-admin"}))
 

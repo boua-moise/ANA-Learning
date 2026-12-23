@@ -1,4 +1,4 @@
-# ANA Learning 1.0
+# ANA Learning 1.1
 
 Plateforme universitaire d'entraînement et d'examens, **ANA Mentorat Informatique**.
 FastAPI · PostgreSQL · HTML / CSS / JavaScript sans framework.
@@ -46,7 +46,7 @@ uvicorn app.main:app
 1. **Établissements** : créez l'université. Les étudiants la choisissent à l'inscription.
 2. **ECUE**, puis **Leçons** (réglez tentatives, nombre de questions, mélange, explications).
 3. **Import JSON** ou saisie des questions une par une.
-4. **Examens** : choisissez le nombre de questions par leçon, la durée, puis cochez « Publié ».
+4. **Examens** : choisissez le nombre de questions par leçon, puis cochez « Publié ».
 5. **Résultats** : consultation, correction détaillée et export CSV.
 
 ## Règles de fonctionnement à connaître
@@ -54,7 +54,10 @@ uvicorn app.main:app
 - **Notation** : tout ou rien par question. Un QCM multiple n'est juste que si toutes les bonnes réponses, et elles seules, sont cochées.
 - **Réponse courte** : casse, accents, espaces répétés et ponctuation finale sont ignorés. Listez les variantes acceptées.
 - **Tentatives** : une tentative commencée compte. L'étudiant la reprend tant qu'elle n'est pas validée.
-- **Chronomètre** : contrôlé par le serveur, avec 10 secondes de tolérance réseau. Passé ce délai, seules les réponses déjà enregistrées sont notées.
+- **Période** : ouverture et fermeture facultatives sur chaque leçon et examen. Hors période, on ne peut pas commencer ; à la fermeture, les tests en cours sont validés avec les réponses enregistrées.
+- **Chrono général** : facultatif, en minutes, réglé sur la leçon ou l'examen. À zéro, le test est validé avec les réponses enregistrées.
+- **Chronomètre par question** : facultatif (5 à 3 600 s). Il démarre à l'affichage, continue si l'étudiant change de question, et est contrôlé par le serveur avec 3 secondes de tolérance.
+- **Rôles** : l'administrateur principal gère tout. Un *super admin* gère ses établissements et y crée des admins. Un *admin* gère ses établissements. Chacun peut avoir plusieurs établissements et ne voit pas les autres.
 - **Historique** : chaque tentative garde une copie des questions. Corriger une question ne modifie pas les notes passées.
 - **Établissements** : un étudiant ne voit que les ECUE de son établissement et ses propres résultats.
 - **Suppression** : un élément déjà utilisé ne se supprime pas, il se désactive.
@@ -93,7 +96,7 @@ Les tests **effacent** leur base : utilisez une base dédiée dont le nom finit 
 ```
 pip install -r requirements-dev.txt
 createdb -O ana ana_test
-TEST_DATABASE_URL=postgresql+psycopg://ana:MOT_DE_PASSE@localhost:5432/ana_test pytest
+TEST_DATABASE_URL=postgresql+asyncpg://ana:MOT_DE_PASSE@localhost:5432/ana_test pytest
 ```
 
 (PowerShell : `$env:TEST_DATABASE_URL="..."; pytest`)
@@ -103,7 +106,7 @@ TEST_DATABASE_URL=postgresql+psycopg://ana:MOT_DE_PASSE@localhost:5432/ana_test 
 - Pas de vérification de l'adresse e-mail ni de matricule : toute personne peut s'inscrire dans un établissement actif.
 - Pas de limite sur le nombre d'inscriptions : ajoutez-en une (par exemple dans Nginx) avant une ouverture publique.
 - Pas d'envoi d'e-mails.
-- Un seul rôle d'administration (super-administrateur) ; pas encore d'administrateur par université.
+- Le rôle (admin ou super admin) est le même pour tous les établissements d'un compte.
 - Aucune surveillance anti-triche (changement d'onglet, etc.) : les examens sont des évaluations formatives.
 - Les listes de l'administration affichent au plus 500 étudiants et 1 000 résultats (l'export CSV est complet).
 

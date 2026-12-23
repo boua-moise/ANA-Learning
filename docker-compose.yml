@@ -19,7 +19,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+psycopg://ana:${POSTGRES_PASSWORD}@db:5432/ana_learning
+      DATABASE_URL: postgresql+asyncpg://ana:${POSTGRES_PASSWORD}@db:5432/ana_learning
       SECRET_KEY: ${SECRET_KEY:?Definissez SECRET_KEY dans .env}
       ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-480}
       FORWARDED_ALLOW_IPS: "*"

@@ -3,12 +3,12 @@ from pathlib import Path
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1 import admin, auth, student
 from app.database import get_db
 
-app = FastAPI(title="ANA Learning", version="1.0.0", docs_url="/api/docs", redoc_url=None,
+app = FastAPI(title="ANA Learning", version="1.1.0", docs_url="/api/docs", redoc_url=None,
               openapi_url="/api/openapi.json")
 
 for router in (auth.router, student.router, admin.router):
@@ -30,8 +30,8 @@ async def security_headers(request, call_next):
 
 
 @app.get("/api/v1/health")
-def health(db: Session = Depends(get_db)):
-    db.execute(text("select 1"))
+async def health(db: AsyncSession = Depends(get_db)):
+    await db.execute(text("select 1"))
     return {"status": "ok"}
 
 
