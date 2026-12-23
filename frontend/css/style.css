@@ -84,6 +84,13 @@ pre { background: var(--gray); padding: .75rem; border-radius: 8px; overflow: au
 .auth p.muted { text-align: center; }
 .sidebar .brand img { width: 36px; height: 36px; vertical-align: middle; margin-right: .5rem; }
 
+.loader { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; cursor: wait;
+  background: #ffffff99; opacity: 0; animation: loader-show 0s .25s forwards; }
+.loader::after { content: ""; width: 46px; height: 46px; border-radius: 50%; border: 5px solid var(--line);
+  border-top-color: var(--blue); animation: loader-spin .8s linear infinite; }
+@keyframes loader-show { to { opacity: 1; } }
+@keyframes loader-spin { to { transform: rotate(360deg); } }
+
 @media (max-width: 760px) {
   .layout { display: block; }
   .sidebar { flex-direction: row; flex-wrap: wrap; align-items: center; padding: .6rem; }

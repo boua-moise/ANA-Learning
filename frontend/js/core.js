@@ -22,7 +22,22 @@ export function logout() {
   location.href = "/";
 }
 
-export async function api(path, { method = "GET", body, raw = false } = {}) {
+// Indicateur de chargement : bloque les doubles clics et s'affiche si l'attente dure.
+const loader = h("div", { class: "loader", role: "status", "aria-label": "Chargement" });
+let waiting = 0;
+
+export async function api(path, options = {}) {
+  if (options.method === "PUT") return request(path, options); // sauvegarde automatique : discrète
+  waiting++;
+  (document.querySelector("dialog[open]") || document.body).append(loader);
+  try {
+    return await request(path, options);
+  } finally {
+    if (--waiting === 0) loader.remove();
+  }
+}
+
+async function request(path, { method = "GET", body, raw = false } = {}) {
   const headers = {};
   if (session.token) headers.Authorization = `Bearer ${session.token}`;
   if (body && !(body instanceof FormData)) {
