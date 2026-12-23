@@ -13,7 +13,7 @@ a { color: var(--blue); }
 .layout { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
 .sidebar { background: var(--navy); color: var(--white); padding: 1.25rem .9rem; display: flex; flex-direction: column; gap: .25rem; }
 .brand { font-weight: 800; font-size: 1.25rem; margin: 0 .5rem 1.25rem; }
-.brand span { color: var(--gold); }
+.brand span { color: var(--blue); }
 .sidebar a, .sidebar button { color: var(--white); text-decoration: none; padding: .55rem .75rem; border-radius: 8px; background: none; border: 0; text-align: left; font: inherit; cursor: pointer; }
 .sidebar a:hover, .sidebar button:hover { background: #ffffff1a; }
 .sidebar a.active { background: var(--blue); }
@@ -79,6 +79,10 @@ progress { width: 100%; height: 10px; accent-color: var(--blue); }
 dialog { border: 0; border-radius: 14px; padding: 1.25rem; width: min(640px, 94vw); max-height: 90vh; color: var(--navy); }
 dialog::backdrop { background: #142b5099; }
 pre { background: var(--gray); padding: .75rem; border-radius: 8px; overflow: auto; font-size: .85rem; }
+
+.auth .logo { display: block; width: 100%; height: auto; }
+.auth p.muted { text-align: center; }
+.sidebar .brand img { width: 36px; height: 36px; vertical-align: middle; margin-right: .5rem; }
 
 @media (max-width: 760px) {
   .layout { display: block; }

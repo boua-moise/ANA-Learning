@@ -37,7 +37,7 @@ async function show(mode) {
     type: "button", class: mode === name ? "" : "secondary", onclick: () => show(name),
   }, label);
   root.replaceChildren(h("div", { class: "auth" },
-    h("h1", { class: "brand" }, "ANA Learning"),
+    h("h1", {}, h("img", { class: "logo", src: "/img/logo.png", alt: "ANA Mentorat Informatique" })),
     h("p", { class: "muted" }, "Apprendre par la pratique."),
     h("div", { class: "tabs" }, tab("login", "Connexion"), tab("register", "Inscription")),
     form));
