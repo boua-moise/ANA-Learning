@@ -135,7 +135,7 @@ export async function startApp(role, links, render) {
   const nav = links.map(([hash, label]) => h("a", { href: hash }, label));
   document.getElementById("app").replaceChildren(h("div", { class: "layout" },
     h("nav", { class: "sidebar" },
-      h("p", { class: "brand" }, h("img", { src: "/img/logo-icon.png", alt: "" }), "ANA ", h("span", {}, "Learning")), nav,
+      h("p", { class: "brand" }, "ANA ", h("span", {}, "Learning")), nav,
       h("div", { class: "spacer" }),
       h("p", { class: "who" }, user.full_name, h("br"), user.establishment || "Super-administrateur"),
       h("button", { onclick: passwordDialog }, "Mot de passe"),
